@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Halaman Kasir</title>
+
+    <!-- Bootstrap & jQuery -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+    <style>
+        body { background-color: #f8f9fa; }
+        .table-responsive { max-height: 400px; }
+        .cart-empty { color: #888; text-align: center; font-style: italic; }
+        .card { border-radius: 15px; }
+    </style>
+</head>
+<body>
+<div class="container mt-4 mb-5">
+    <h2 class="text-center fw-bold mb-4">💰 Halaman Kasir</h2>
+
+    <!-- ========== DAFTAR PRODUK ========== -->
+    <div class="card p-3 mb-4 shadow-sm">
+        <h4 class="text-center mb-3">Daftar Produk</h4>
+        <div id="produkContainer" class="table-responsive"></div>
+        <nav>
+            <ul class="pagination justify-content-center mt-3" id="pagination"></ul>
+        </nav>
+    </div>
+
+    <!-- ========== CART ========== -->
+    <div class="card p-3 mb-4 shadow-sm">
+        <h4 class="text-center mb-3">Keranjang Belanja</h4>
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle text-center" id="cartTable">
+                <thead class="table-warning">
+                    <tr>
+                        <th>Nama Produk</th>
+                        <th>Harga Jual</th>
+                        <th>Qty</th>
+                        <th>Total Harga</th>
+                    </tr>
+                </thead>
+                <tbody id="cartBody">
+                    <tr><td colspan="4" class="cart-empty">Belum ada produk di keranjang</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ========== PEMBAYARAN ========== -->
+    <div class="card p-3 shadow-sm">
+        <h4 class="text-center mb-3">Pembayaran</h4>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">Total Belanja</label>
+                <input type="text" id="totalBelanja" class="form-control" readonly>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Total Bayar</label>
+                <input type="number" id="totalBayar" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Kembalian</label>
+                <input type="text" id="kembalian" class="form-control" readonly>
+            </div>
+        </div>
+        <div class="text-center mt-4">
+            <button id="btnBayar" class="btn btn-primary px-5">Bayar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let cart = [];
+let currentPage = 1;
+const limit = 10;
+
+// ================== LOAD PRODUK VIA AJAX ==================
+function load_products(page = 1) {
+    $.ajax({
+        url: "get_produk.php",
+        method: "GET",
+        data: { page: page, limit: limit },
+        dataType: "json",
+        success: function(response) {
+            let html = `
+                <table class="table table-bordered table-hover text-center align-middle">
+                    <thead class="table-primary">
+                        <tr>
+                            <th>Kode</th>
+                            <th>Nama Produk</th>
+                            <th>Kategori</th>
+                            <th>Harga Jual</th>
+                            <th>Stok</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+            if (response.data.length > 0) {
+                response.data.forEach(p => {
+                    html += `
+                        <tr>
+                            <td>${p.kode_produk}</td>
+                            <td>${p.nama_produk}</td>
+                            <td>${p.kategori}</td>
+                            <td>Rp ${parseFloat(p.harga_jual).toLocaleString()}</td>
+                            <td>${p.stok}</td>
+                            <td>
+                                <button class="btn btn-success btn-sm" onclick="addToCart('${p.kode_produk}', '${p.nama_produk}', ${p.harga_jual})">
+                                    Tambah ke Cart
+                                </button>
+                            </td>
+                        </tr>`;
+                });
+            } else {
+                html += `<tr><td colspan="6" class="text-muted">Tidak ada produk ditemukan</td></tr>`;
+            }
+            html += "</tbody></table>";
+            $("#produkContainer").html(html);
+
+            // Pagination
+            let pagHtml = "";
+            for (let i = 1; i <= response.total_pages; i++) {
+                pagHtml += `
+                    <li class="page-item ${i === page ? 'active' : ''}">
+                        <a class="page-link" href="#" onclick="loadProduk(${i})">${i}</a>
+                    </li>`;
+            }
+            $("#pagination").html(pagHtml);
+        },
+        error: function() {
+            alert("Gagal memuat produk.");
+        }
+    });
+}
+load_products();
+
+// ================== TAMBAH KE CART ==================
+function addToCart(kode, nama, harga) {
+    let found = cart.find(item => item.kode_produk === kode);
+    if (found) {
+        found.qty += 1;
+        found.total_harga = found.qty * found.harga_jual;
+    } else {
+        cart.push({
+            kode_produk: kode,
+            nama_produk: nama,
+            harga_jual: harga,
+            qty: 1,
+            total_harga: harga
+        });
+    }
+    renderCart();
+}
+
+// ================== RENDER CART ==================
+function renderCart() {
+    let html = "";
+    let total = 0;
+    if (cart.length > 0) {
+        cart.forEach(item => {
+            total += item.total_harga;
+            html += `
+                <tr>
+                    <td>${item.nama_produk}</td>
+                    <td>Rp ${item.harga_jual.toLocaleString()}</td>
+                    <td>${item.qty}</td>
+                    <td>Rp ${item.total_harga.toLocaleString()}</td>
+                </tr>`;
+        });
+    } else {
+        html = `<tr><td colspan="4" class="cart-empty">Belum ada produk di keranjang</td></tr>`;
+    }
+    $("#cartBody").html(html);
+    $("#totalBelanja").val("Rp " + total.toLocaleString());
+}
+
+// ================== HITUNG KEMBALIAN ==================
+$("#totalBayar").on("input", function() {
+    const total = cart.reduce((sum, item) => sum + item.total_harga, 0);
+    const bayar = parseFloat($(this).val());
+    const kembali = bayar - total;
+    $("#kembalian").val("Rp " + (kembali > 0 ? kembali.toLocaleString() : 0));
+});
+
+// ================== PROSES PEMBAYARAN ==================
+$("#btnBayar").click(function() {
+    if (cart.length === 0) {
+        alert("Keranjang masih kosong!");
+        return;
+    }
+
+    const totalBelanja = cart.reduce((sum, item) => sum + item.total_harga, 0);
+    const totalBayar = parseFloat($("#totalBayar").val());
+    const kembalian = totalBayar - totalBelanja;
+
+    if (isNaN(totalBayar) || totalBayar < totalBelanja) {
+        alert("Jumlah bayar tidak cukup!");
+        return;
+    }
+
+    const nomorFaktur = "FTR-" + Date.now(); // unik
+    const tanggal = new Date().toISOString().split('T')[0];
+
+    $.ajax({
+    url: "proses_pembayaran.php",
+    method: "POST",
+    data: {
+        nomor_faktur: nomorFaktur,
+        tanggal_beli: tanggal,
+        total_belanja: totalBelanja,
+        total_bayar: totalBayar,
+        kembalian: kembalian,
+        cart: JSON.stringify(cart)
+    },
+    dataType: "json",
+    success: function(res) {
+        if (res.status === "success") {
+            alert("✅ " + res.message);
+            cart = [];
+            renderCart();
+            $("#totalBayar").val('');
+            $("#kembalian").val('');
+            $("#totalBelanja").val('');
+        } else {
+            alert("❌ " + res.message);
+        }
+    },
+    error: function() {
+        alert("Terjadi kesalahan pada server!");
+    }
+});
+
+});
+</script>
+</body>
+</html>
